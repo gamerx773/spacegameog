@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Deep Space: Zero Conflict</title>
+    <style>
+        body { margin: 0; background: #020205; color: #00f2ff; overflow: hidden; font-family: 'Courier New', monospace; touch-action: none; }
+        canvas { display: block; position: absolute; top: 0; left: 0; }
+        
+        /* THE START SCREEN - Simple, Clean, High Priority */
+        #start-screen {
+            position: absolute; width: 100vw; height: 100vh;
+            background: #000; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 1000;
+        }
+
+        h1 { font-size: 3.5rem; color: #00f2ff; text-shadow: 0 0 20px #00f2ff; margin: 0; }
+        .score-info { color: #ff00ff; font-weight: bold; margin: 20px 0; font-size: 1.2rem; }
+
+        #launch-button {
+            padding: 25px 60px; font-size: 1.8rem; background: #00f2ff;
+            color: #000; border: none; font-weight: bold; cursor: pointer;
+            box-shadow: 0 0 30px #00f2ff; border-radius: 10px;
+        }
+
+        #hud { position: absolute; top: 15px; left: 15px; font-size: 1.2rem; z-index: 500; pointer-events: none; visibility: hidden; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">SCORE: 0 | BEST: 0</div>
+
+    <div id="start-screen">
+        <h1 id="main-title">DEEP SPACE</h1>
+        <p class="score-info" id="best-display">BEST: 0</p>
+        <button id="launch-button" onclick="ignite()">LAUNCH MISSION</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const screen = document.getElementById('start-screen');
+        const hud = document.getElementById('hud');
+        const bestDisplay = document.getElementById('best-display');
+        const mainTitle = document.getElementById('main-title');
+        const launchBtn = document.getElementById('launch-button');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let active = false, score = 0;
+        let best = localStorage.getItem('ds_best_final') || 0;
+        let player = { x: canvas.width/2, y: canvas.height/2, r: 20, a: 0 };
+        let asteroids = [], bullets = [], stars = [];
+        let mouse = { x: canvas.width/2, y: canvas.height/2 };
+
+        bestDisplay.innerText = "PERSONAL BEST: " + best;
+
+        // Starfield Setup
+        for(let i=0; i<100; i++) stars.push({x: Math.random()*canvas.width, y: Math.random()*canvas.height, v: Math.random()*0.4+0.1});
+
+        // THE IGNITE FUNCTION (Starts the game)
+        function ignite() {
+            active = true;
+            score = 0;
+            asteroids = [];
+            bullets = [];
+            screen.style.visibility = 'hidden'; // Completely hide the start screen
+            hud.style.visibility = 'visible';
+            hud.innerText = `SCORE: 0 | BEST: ${best}`;
+            
+            spawnAsteroid();
+            render();
+        }
+
+        function gameOver() {
+            active = false;
+            if(score > best) {
+                best = score;
+                localStorage.setItem('ds_best_final', best);
+            }
+            // Reset the Start Screen to show Game Over
+            mainTitle.innerText = "MISSION FAILED";
+            bestDisplay.innerText = `SCORE: ${score} | BEST: ${best}`;
+            launchBtn.innerText = "RE-LAUNCH";
+            screen.style.visibility = 'visible';
+            hud.style.visibility = 'hidden';
+        }
+
+        // CONTROL LOGIC
+        const updatePos = (e) => {
+            const x = e.touches ? e.touches[0].clientX : e.clientX;
+            const y = e.touches ? e.touches[0].clientY : e.clientY;
+            mouse.x = x;
+            mouse.y = y;
+            if(active && e.type === 'touchstart') fire();
+        };
+
+        window.addEventListener('mousemove', updatePos);
+        window.addEventListener('touchmove', (e) => { updatePos(e); e.preventDefault(); }, {passive: false});
+        window.addEventListener('mousedown', () => { if(active) fire(); });
+        window.addEventListener('touchstart', updatePos);
+
+        function fire() {
+            const ang = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+            bullets.push({x: player.x, y: player.y, vx: Math.cos(ang)*14, vy: Math.sin(ang)*14});
+        }
+
+        function spawnAsteroid() {
+            if(!active) return;
+            const r = 25 + Math.random() * 30;
+            let x = Math.random() < 0.5 ? -r : canvas.width + r;
+            let y = Math.random() * canvas.height;
+            const ang = Math.atan2(player.y - y, player.x - x);
+            
+            const points = [];
+            for(let i=0; i<10; i++) {
+                const a = (i/10) * Math.PI * 2;
+                points.push({x: Math.cos(a)*(r*(0.8+Math.random()*0.4)), y: Math.sin(a)*(r*(0.8+Math.random()*0.4))});
+            }
+            asteroids.push({x, y, r, vx: Math.cos(ang)*(2+score/500), vy: Math.sin(ang)*(2+score/500), points});
+            setTimeout(spawnAsteroid, Math.max(300, 1100 - score * 8));
+        }
+
+        function render() {
+            if(!active) return;
+            ctx.fillStyle = '#020205';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Stars
+            ctx.fillStyle = "#fff";
+            stars.forEach(s => { ctx.fillRect(s.x, s.y, 1, 1); s.y += s.v; if(s.y > canvas.height) s.y = 0; });
+
+            // Ship (Bright Neon Blue)
+            player.x += (mouse.x - player.x) * 0.15;
+            player.y += (mouse.y - player.y) * 0.15;
+            player.a = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+            
+            ctx.save();
+            ctx.translate(player.x, player.y); ctx.rotate(player.a);
+            ctx.strokeStyle = '#00f2ff'; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(25, 0); ctx.lineTo(-15, -15); ctx.lineTo(-15, 15); ctx.closePath(); ctx.stroke();
+            ctx.restore();
+
+            // Bullets
+            bullets.forEach((b, i) => {
+                b.x += b.vx; b.y += b.vy;
+                ctx.fillStyle = '#ff0'; ctx.fillRect(b.x-2, b.y-2, 6, 6);
+                if(b.x<0 || b.x>canvas.width || b.y<0 || b.y>canvas.height) bullets.splice(i, 1);
+            });
+
+            // Asteroids (Neon Pink/Purple)
+            asteroids.forEach((a, i) => {
+                a.x += a.vx; a.y += a.vy;
+                ctx.strokeStyle = '#ff00ff'; ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(a.x + a.points[0].x, a.y + a.points[0].y);
+                a.points.forEach(p => ctx.lineTo(a.x + p.x, a.y + p.y));
+                ctx.closePath(); ctx.stroke();
+
+                // Bullet Hit Check
+                bullets.forEach((b, bi) => {
+                    if(Math.hypot(a.x - b.x, a.y - b.y) < a.r) {
+                        asteroids.splice(i, 1); bullets.splice(bi, 1);
+                        score += 10; hud.innerText = `SCORE: ${score} | BEST: ${best}`;
+                    }
+                });
+
+                // Crash Check
+                if(Math.hypot(a.x - player.x, a.y - player.y) < a.r + 15) gameOver();
+            });
+
+            requestAnimationFrame(render);
+        }
+    </script>
+</body>
+</html>
